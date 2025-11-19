@@ -1,0 +1,26 @@
+# Build e artefatos
+bin/
+obj/
+
+# IDEs
+.vs/
+.idea/
+*.user
+*.suo
+*.userprefs
+
+# Logs e temporários
+*.log
+*.swp
+*.tmp
+
+# Ambiente
+.env
+**/.env
+!/.env.example
+
+# Docker
+**/.dockerignore
+
+# Rider
+.fleet/
