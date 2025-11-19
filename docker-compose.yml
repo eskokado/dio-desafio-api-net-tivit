@@ -1,0 +1,60 @@
+version: "3.9"
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: tarefas-sqlserver
+    environment:
+      - ACCEPT_EULA=Y
+      - SA_PASSWORD=${SA_PASSWORD}
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql-data:/var/opt/mssql
+
+  migrator:
+    image: mcr.microsoft.com/dotnet/sdk:7.0
+    container_name: tarefas-migrator
+    working_dir: /src
+    volumes:
+      - ./:/src
+    environment:
+      - ConnectionStrings__Default=Server=sqlserver,1433;Initial Catalog=${MSSQL_DATABASE};User ID=${MSSQL_USER};Password=${MSSQL_PASSWORD};TrustServerCertificate=True
+    depends_on:
+      - sqlserver
+    command: >
+      bash -lc "for i in {1..60}; do (echo > /dev/tcp/sqlserver/1433) && break || sleep 2; done;
+      dotnet restore; dotnet build; dotnet tool install -g dotnet-ef;
+      export PATH=\"$PATH:/root/.dotnet/tools\"; dotnet ef database update
+      --project src/Infrastructure/DioTivit.Tarefas.Infrastructure.csproj
+      --startup-project src/Api/DioTivit.Tarefas.Api.csproj"
+
+  api:
+    build:
+      context: .
+      dockerfile: src/Api/Dockerfile
+    container_name: tarefas-api
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://0.0.0.0:8080
+      - ConnectionStrings__Default=Server=sqlserver,1433;Initial Catalog=${MSSQL_DATABASE};User ID=${MSSQL_USER};Password=${MSSQL_PASSWORD};TrustServerCertificate=True
+      - DbMigrationRetries=60
+      - DbMigrationDelayMs=2000
+    depends_on:
+      - sqlserver
+      - migrator
+    ports:
+      - "8080:8080"
+
+  sqlpad:
+    image: sqlpad/sqlpad:latest
+    container_name: tarefas-sqlpad
+    environment:
+      - SQLPAD_ADMIN=${SQLPAD_ADMIN_EMAIL}
+      - SQLPAD_ADMIN_PASSWORD=${SQLPAD_ADMIN_PASSWORD}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - sqlserver
+
+volumes:
+  mssql-data:
